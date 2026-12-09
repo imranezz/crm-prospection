@@ -53,3 +53,49 @@ Journal des principaux prompts donnés à Claude Code (Opus 5.5) pour construire
 ## 3. Versionnage — 9 déc. 2026
 
 > commit avec tag v1
+
+---
+
+## 4. Publication du code — 9 déc. 2026
+
+> crée un repo public crm-prospection puis push main tag v1
+
+---
+
+## 5. Version 2 — 9 déc. 2026
+
+> On passe à la v2 du CRM. La v1 est taguée, poussée sur GitHub et en ligne. La clé ANTHROPIC_API_KEY est déjà dans .env.local et dans Vercel (production). Garde le style actuel et les principes d'animation déjà en place.
+>
+> 1. Sélecteur de version sur la page d'accueil
+> - Un sélecteur « v1 / v2 », sur v1 par défaut.
+> - v1 = l'app exactement comme au tag v1, avec toutes les nouveautés ci-dessous masquées.
+> - v2 = tout activé, avec un badge « Nouveautés » qui ouvre la liste des ajouts.
+> - Le choix est mémorisé dans le navigateur et partageable par l'URL (?v=1 / ?v=2). Même base de données pour les deux.
+>
+> 2. Génération de messages par IA, dans la fiche créatrice
+> - Un bouton « Générer un message » avec un choix : premier contact, relance 1 ou relance 2.
+> - Une fonction serveur Vercel /api/generate appelle l'API Anthropic avec le modèle claude-haiku-5-5. La clé n'est jamais exposée côté client.
+> - Le message s'appuie sur la fiche (pseudo, plateforme, abonnés, étape, notes, nombre de relances) et sur le prompt défini dans les Réglages.
+> - Le résultat est modifiable, avec des boutons « Copier » et « Régénérer ».
+> - Anti-abus : 20 générations maximum par heure et par IP, avec un message clair si la limite est atteinte.
+>
+> 3. Page Réglages, accessible depuis la vue Direction
+> - L'objectif de messages par jour (30), le délai avant relance (2 jours), le nombre de relances avant abandon (2), la liste des motifs d'arrêt et la liste des plateformes.
+> - Le prompt de génération IA, modifiable dans un grand champ texte :
+>   - avec les variables {pseudo}, {plateforme}, {abonnés}, {étape}, {notes} et {relances} listées à côté ;
+>   - un bouton « Réinitialiser par défaut » ;
+>   - un bouton « Tester », qui génère un exemple sur une créatrice de démo.
+>   Le serveur lit ce prompt depuis Supabase, mais garde ses propres règles de sécurité, que le prompt modifiable ne peut pas écraser : messages courts, en français, ton DM naturel, pas de promesses chiffrées.
+> - Les réglages sont stockés dans Supabase et appliqués partout en temps réel. Si une table est nécessaire, donne-moi le SQL à lancer moi-même dans le SQL Editor.
+>
+> 4. Confort d'utilisation
+> - Un mode sombre avec un bouton dans l'en-tête, qui suit le système par défaut et reste mémorisé.
+> - Une palette de commandes Cmd+K / Ctrl+K pour chercher une créatrice ou lancer une action.
+> - Une aide des raccourcis clavier avec la touche « ? ».
+> - Un export CSV du pipeline filtré.
+> - Des états vides et des chargements soignés.
+>
+> Contraintes : pas de régression sur la v1, rien ne doit casser sur mobile, aucune erreur dans la console.
+> Teste en local puis en production, sur la vraie base avec 2 navigateurs, y compris une vraie génération IA et une modification du prompt.
+> Ajoute ce prompt dans PROMPTS.md, fais un commit taggé v2, pousse sur GitHub et redéploie sur Vercel.
+> Termine par un récap des ajouts, utilisable tel quel dans mon doc « Mises à jour v2 ».

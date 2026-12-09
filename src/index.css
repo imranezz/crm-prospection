@@ -14,7 +14,7 @@
   @keyframes flash {
     0%,
     25% {
-      background-color: rgb(250 204 21 / 0.18);
+      background-color: var(--flash, rgb(250 204 21 / 0.18));
     }
     100% {
       background-color: transparent;
@@ -116,4 +116,160 @@ dialog.sheet::backdrop {
 /* Pas de défilement de la page derrière une modale ouverte. */
 html:has(dialog[open]) {
   overflow: hidden;
+}
+
+/* ==========================================================================
+   Mode sombre (v2 uniquement : la classe .dark n'est jamais posée en v1).
+   Au lieu d'ajouter des variantes dark: partout, on remappe les variables de couleur
+   de Tailwind : surfaces (white), gris (zinc) inversés et teintes (50→950) assombries.
+   Les aplats 600 passent au 400 avec un texte sombre : meilleur contraste sur fond noir.
+   ========================================================================== */
+html.dark {
+  color-scheme: dark;
+  --color-white: #161618;
+  --color-zinc-50: #0c0c0e;
+  --color-zinc-100: #222226;
+  --color-zinc-200: #2e2e33;
+  --color-zinc-300: #45454c;
+  --color-zinc-400: #7a7a84;
+  --color-zinc-500: #a1a1aa;
+  --color-zinc-600: #b8b8c0;
+  --color-zinc-700: #d0d0d6;
+  --color-zinc-800: #e4e4e7;
+  --color-zinc-900: #f4f4f5;
+  --color-zinc-950: #fafafa;
+  --color-red-50: color-mix(in oklab, #ef4444 13%, #161618);
+  --color-red-100: color-mix(in oklab, #ef4444 18%, #161618);
+  --color-red-200: color-mix(in oklab, #ef4444 30%, #161618);
+  --color-red-300: color-mix(in oklab, #ef4444 42%, #161618);
+  --color-red-600: #f87171;
+  --color-red-700: #fca5a5;
+  --color-red-800: #fecaca;
+  --color-red-900: #fee2e2;
+  --color-red-950: #fef2f2;
+  --color-rose-50: color-mix(in oklab, #f43f5e 13%, #161618);
+  --color-rose-100: color-mix(in oklab, #f43f5e 18%, #161618);
+  --color-rose-200: color-mix(in oklab, #f43f5e 30%, #161618);
+  --color-rose-300: color-mix(in oklab, #f43f5e 42%, #161618);
+  --color-rose-600: #fb7185;
+  --color-rose-700: #fda4af;
+  --color-rose-800: #fecdd3;
+  --color-rose-900: #ffe4e6;
+  --color-rose-950: #fff1f2;
+  --color-amber-50: color-mix(in oklab, #f59e0b 13%, #161618);
+  --color-amber-100: color-mix(in oklab, #f59e0b 18%, #161618);
+  --color-amber-200: color-mix(in oklab, #f59e0b 30%, #161618);
+  --color-amber-300: color-mix(in oklab, #f59e0b 42%, #161618);
+  --color-amber-600: #fbbf24;
+  --color-amber-700: #fcd34d;
+  --color-amber-800: #fde68a;
+  --color-amber-900: #fef3c7;
+  --color-amber-950: #fffbeb;
+  --color-emerald-50: color-mix(in oklab, #10b981 13%, #161618);
+  --color-emerald-100: color-mix(in oklab, #10b981 18%, #161618);
+  --color-emerald-200: color-mix(in oklab, #10b981 30%, #161618);
+  --color-emerald-300: color-mix(in oklab, #10b981 42%, #161618);
+  --color-emerald-600: #34d399;
+  --color-emerald-700: #6ee7b7;
+  --color-emerald-800: #a7f3d0;
+  --color-emerald-900: #d1fae5;
+  --color-emerald-950: #ecfdf5;
+  --color-sky-50: color-mix(in oklab, #0ea5e9 13%, #161618);
+  --color-sky-100: color-mix(in oklab, #0ea5e9 18%, #161618);
+  --color-sky-200: color-mix(in oklab, #0ea5e9 30%, #161618);
+  --color-sky-300: color-mix(in oklab, #0ea5e9 42%, #161618);
+  --color-sky-600: #38bdf8;
+  --color-sky-700: #7dd3fc;
+  --color-sky-800: #bae6fd;
+  --color-sky-900: #e0f2fe;
+  --color-sky-950: #f0f9ff;
+  --color-violet-50: color-mix(in oklab, #8b5cf6 13%, #161618);
+  --color-violet-100: color-mix(in oklab, #8b5cf6 18%, #161618);
+  --color-violet-200: color-mix(in oklab, #8b5cf6 30%, #161618);
+  --color-violet-300: color-mix(in oklab, #8b5cf6 42%, #161618);
+  --color-violet-600: #a78bfa;
+  --color-violet-700: #c4b5fd;
+  --color-violet-800: #ddd6fe;
+  --color-violet-900: #ede9fe;
+  --color-violet-950: #f5f3ff;
+}
+html.dark dialog.modal::backdrop,
+html.dark dialog.sheet::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+html.dark .animate-flash {
+  --flash: rgb(250 204 21 / 0.12);
+}
+
+/* Bascule de thème instantanée : pas de transitions de couleur en cascade. */
+html.sans-transition *,
+html.sans-transition *::before,
+html.sans-transition *::after {
+  transition: none !important;
+}
+
+/* Squelettes de chargement (v2). */
+.squelette {
+  background: linear-gradient(90deg, var(--color-zinc-100) 0%, var(--color-zinc-200) 50%, var(--color-zinc-100) 100%);
+  background-size: 200% 100%;
+  animation: squelette 1.4s ease-in-out infinite;
+  border-radius: 6px;
+}
+@keyframes squelette {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+/* Apparition d'un résultat (message IA, test du prompt) : court, depuis presque sa place. */
+.apparition {
+  animation: apparition 220ms var(--ease-out);
+}
+@keyframes apparition {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+/* Palette de commandes : ancrée en haut, entrée courte. */
+dialog.palette {
+  margin-top: min(14vh, 120px);
+  opacity: 1;
+  transform: scale(1);
+  transition:
+    opacity 160ms var(--ease-out),
+    transform 160ms var(--ease-out);
+}
+dialog.palette::backdrop {
+  background: rgb(24 24 27 / 0.32);
+  opacity: 1;
+  transition: opacity 160ms var(--ease-out);
+}
+html.dark dialog.palette::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+@starting-style {
+  dialog.palette[open] {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  dialog.palette[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .squelette {
+    animation: none;
+  }
+  .apparition {
+    animation: none;
+  }
+  dialog.palette {
+    transform: none !important;
+  }
 }

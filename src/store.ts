@@ -3,14 +3,18 @@ import { toast } from 'sonner'
 import type { RealtimePostgresChangesPayload } from '@supabase/supabase-js'
 import { supabase, supabaseConfigured } from './lib/supabase'
 import {
-  addDays,
-  dayKey,
-  DELAI_RELANCE_JOURS,
-  ETAPE_LABEL,
-  lienParDefaut,
-  nettoyerPseudo,
-  planChangementEtape,
-} from './lib/rules'
+  appliquerTheme,
+  lireTheme,
+  lireVersionInitiale,
+  memoriserTheme,
+  memoriserVersion,
+  refleterVersionDansUrl,
+  surChangementSysteme,
+  type Theme,
+  type Version,
+} from './lib/preferences'
+import { normaliserReglages, REGLES_V1, type Reglages } from './lib/reglages'
+import { addDays, dayKey, ETAPE_LABEL, lienParDefaut, nettoyerPseudo, planChangementEtape } from './lib/rules'
 import type { Creator, CrmEvent, Etape, EventType, Motif, Plateforme } from './lib/types'
 
 /* ------------------------------------------------------------------ types */
@@ -44,9 +48,28 @@ interface State {
   ajoutOuvert: boolean
   refusPour: string | null
 
+  /** v1 = l'app telle qu'au tag v1 ; v2 = nouveautés activées. Même base de données. */
+  version: Version
+  theme: Theme
+  /** Réglages partagés lus dans Supabase (v2). En v1, ce sont les règles d'origine qui s'appliquent. */
+  reglages: Reglages
+  reglagesEtat: 'chargement' | 'ok' | 'absent' | 'erreur'
+  /** Générations IA restantes cette heure (connu après la première génération). */
+  iaRestant: number | null
+  paletteOuverte: boolean
+  aideOuverte: boolean
+  nouveautesOuvertes: boolean
+
   ouvrirFiche: (id: string | null) => void
   ouvrirAjout: (ouvert: boolean) => void
   demanderRefus: (id: string | null) => void
+  choisirVersion: (v: Version) => void
+  choisirTheme: (t: Theme) => void
+  ouvrirPalette: (ouvert: boolean) => void
+  ouvrirAide: (ouvert: boolean) => void
+  ouvrirNouveautes: (ouvert: boolean) => void
+  setIaRestant: (n: number | null) => void
+  modifierReglages: (patch: Partial<Reglages>) => Promise<boolean>
 
   refresh: () => Promise<void>
   ajouter: (c: NouvelleCreatrice) => Promise<ResultatAjout>
@@ -93,6 +116,18 @@ function messageErreur(e: unknown): string {
   if (/fetch|network/i.test(err?.message ?? '')) return 'Connexion impossible à Supabase. Vérifie ta connexion.'
   return err?.message ?? 'Erreur inconnue'
 }
+
+const tableAbsente = (e: unknown) => {
+  const err = e as { code?: string; message?: string }
+  return err?.code === '42P01' || err?.code === 'PGRST205' || /does not exist|schema cache/i.test(err?.message ?? '')
+}
+
+/** Règles qui s'appliquent : celles des Réglages en v2, celles d'origine en v1. */
+export const regles = (s: Pick<State, 'version' | 'reglages'>): Reglages => (s.version === '2' ? s.reglages : REGLES_V1)
+export const useRegles = () => useStore(regles)
+
+/** Écritures de réglages en cours : on ignore les échos realtime pendant ce temps. */
+let reglagesEnCours = 0
 
 /** Écritures en cours par créatrice : on ignore les échos realtime pendant ce temps. */
 const enCours = new Map<string, number>()
@@ -225,9 +260,56 @@ export const useStore = create<State>()((set, get) => {
     ajoutOuvert: false,
     refusPour: null,
 
+    version: lireVersionInitiale(),
+    theme: lireTheme(),
+    reglages: REGLES_V1,
+    reglagesEtat: 'chargement',
+    iaRestant: null,
+    paletteOuverte: false,
+    aideOuverte: false,
+    nouveautesOuvertes: false,
+
     ouvrirFiche: (id) => set({ ficheId: id }),
     ouvrirAjout: (ouvert) => set({ ajoutOuvert: ouvert }),
     demanderRefus: (id) => set({ refusPour: id }),
+    ouvrirPalette: (ouvert) => set({ paletteOuverte: ouvert }),
+    ouvrirAide: (ouvert) => set({ aideOuverte: ouvert }),
+    ouvrirNouveautes: (ouvert) => set({ nouveautesOuvertes: ouvert }),
+    setIaRestant: (n) => set({ iaRestant: n }),
+
+    choisirVersion: (v) => {
+      memoriserVersion(v)
+      set(v === '1' ? { version: v, paletteOuverte: false, aideOuverte: false, nouveautesOuvertes: false } : { version: v })
+      appliquerTheme(v, get().theme)
+      if (v === '2') demarrerReglages()
+    },
+
+    choisirTheme: (t) => {
+      memoriserTheme(t)
+      set({ theme: t })
+      appliquerTheme(get().version, t)
+    },
+
+    modifierReglages: async (patch) => {
+      const avant = get().reglages
+      set({ reglages: { ...avant, ...patch } })
+      reglagesEnCours++
+      try {
+        const { data, error } = await supabase.from('settings').update(patch).eq('id', 1).select().single()
+        if (error) throw error
+        if (reglagesEnCours <= 1) set({ reglages: normaliserReglages(data), reglagesEtat: 'ok' })
+        return true
+      } catch (e) {
+        console.error(e)
+        toast.error('Réglage non enregistré', {
+          description: tableAbsente(e) ? 'Table settings absente : exécute supabase/v2.sql dans Supabase.' : messageErreur(e),
+        })
+        set({ reglages: avant })
+        return false
+      } finally {
+        reglagesEnCours--
+      }
+    },
 
     refresh: async () => {
       if (!supabaseConfigured) {
@@ -235,7 +317,11 @@ export const useStore = create<State>()((set, get) => {
         return
       }
       try {
-        const [creators, events] = await Promise.all([fetchAll<Creator>('creators'), fetchAll<CrmEvent>('events')])
+        const [creators, events] = await Promise.all([
+          fetchAll<Creator>('creators'),
+          fetchAll<CrmEvent>('events'),
+          get().version === '2' ? chargerReglages() : Promise.resolve(),
+        ])
         set({ creators: byId(creators), events: byId(events), status: 'ready', erreur: null })
       } catch (e) {
         console.error(e)
@@ -256,12 +342,12 @@ export const useStore = create<State>()((set, get) => {
         nom: input.nom.trim(),
         pseudo,
         plateforme: input.plateforme,
-        lien: input.lien.trim() || lienParDefaut(input.plateforme, pseudo),
+        lien: input.lien.trim() || lienParDefaut(input.plateforme, pseudo) || null,
         abonnes: input.abonnes,
         etape: 'contactee',
         premier_contact_at: maintenant,
         derniere_action_at: maintenant,
-        prochaine_relance: addDays(dayKey(), DELAI_RELANCE_JOURS),
+        prochaine_relance: addDays(dayKey(), regles(get()).delai_relance_jours),
         nb_relances: 0,
         motif_arret: null,
         motif_detail: null,
@@ -301,14 +387,15 @@ export const useStore = create<State>()((set, get) => {
     relancer: async (id) => {
       const c = get().creators[id]
       if (!c) return
-      const prochaine = addDays(dayKey(), DELAI_RELANCE_JOURS)
+      const delai = regles(get()).delai_relance_jours
+      const prochaine = addDays(dayKey(), delai)
       const snap = await appliquer(
         id,
         { nb_relances: c.nb_relances + 1, derniere_action_at: new Date().toISOString(), prochaine_relance: prochaine },
         ['relance'],
         [],
       )
-      avecAnnuler(snap, `Relance notée · ${nomAffiche(c)}`, `Relance n°${c.nb_relances + 1}, prochaine dans ${DELAI_RELANCE_JOURS} jours`)
+      avecAnnuler(snap, `Relance notée · ${nomAffiche(c)}`, `Relance n°${c.nb_relances + 1}, prochaine dans ${delai} jour${delai > 1 ? 's' : ''}`)
     },
 
     changerEtape: async (id, etape, motif, detail) => {
@@ -329,7 +416,7 @@ export const useStore = create<State>()((set, get) => {
           const dernierContact = evs
             .filter((e) => e.type === 'message_envoye' || e.type === 'relance')
             .reduce((max, e) => (e.date > max ? e.date : max), c.premier_contact_at)
-          patch.prochaine_relance = addDays(dayKey(dernierContact), DELAI_RELANCE_JOURS)
+          patch.prochaine_relance = addDays(dayKey(dernierContact), regles(get()).delai_relance_jours)
         } else {
           patch.prochaine_relance = null
         }
@@ -488,12 +575,50 @@ function pousser(ch: Change) {
   if (!timer) timer = setTimeout(vider, 60)
 }
 
+/* -------------------------------------------------------------- réglages */
+
+async function chargerReglages() {
+  const { data, error } = await supabase.from('settings').select('*').eq('id', 1).maybeSingle()
+  if (error) {
+    if (!tableAbsente(error)) console.error(error)
+    useStore.setState({ reglagesEtat: tableAbsente(error) ? 'absent' : 'erreur' })
+    return
+  }
+  if (reglagesEnCours === 0) useStore.setState({ reglages: normaliserReglages(data), reglagesEtat: data ? 'ok' : 'absent' })
+}
+
+let reglagesDemarres = false
+
+/** v2 uniquement : charge les réglages et les suit en temps réel (canal séparé de celui des créatrices). */
+function demarrerReglages() {
+  if (reglagesDemarres || !supabaseConfigured) return
+  reglagesDemarres = true
+  // Au démarrage, refresh() charge déjà les réglages ; ici seulement lors d'un passage en v2.
+  if (useStore.getState().status === 'ready') void chargerReglages()
+  supabase
+    .channel('crm-reglages')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'settings' }, (payload) => {
+      if (payload.eventType === 'DELETE' || reglagesEnCours > 0) return
+      useStore.setState({ reglages: normaliserReglages(payload.new), reglagesEtat: 'ok' })
+    })
+    .subscribe((status) => {
+      if (status === 'SUBSCRIBED' && useStore.getState().reglagesEtat !== 'chargement') void chargerReglages()
+    })
+}
+
 let demarre = false
 
 export function demarrer() {
   if (demarre) return
   demarre = true
-  const { refresh } = useStore.getState()
+  const { refresh, version, theme } = useStore.getState()
+  refleterVersionDansUrl(version)
+  appliquerTheme(version, theme)
+  surChangementSysteme(() => {
+    const s = useStore.getState()
+    if (s.theme === 'systeme') appliquerTheme(s.version, s.theme)
+  })
+  if (version === '2') demarrerReglages()
   if (!supabaseConfigured) {
     useStore.setState({ status: 'error', erreur: 'config' })
     return

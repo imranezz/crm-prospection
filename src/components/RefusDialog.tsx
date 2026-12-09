@@ -1,10 +1,10 @@
 import clsx from 'clsx'
 import { useState, type FormEvent } from 'react'
-import { MAX_RELANCES, MOTIF_LABEL, MOTIFS } from '../lib/rules'
+import { libelleMotif } from '../lib/reglages'
 import type { Creator, Motif } from '../lib/types'
-import { useStore } from '../store'
+import { useRegles, useStore } from '../store'
 import { Modal } from './Modal'
-import { Button, IconClose } from './ui'
+import { Button, IconClose, useV2 } from './ui'
 
 export function RefusDialog() {
   const id = useStore((s) => s.refusPour)
@@ -21,7 +21,14 @@ export function RefusDialog() {
 function RefusForm({ creator, onDone }: { creator: Creator; onDone: () => void }) {
   const changerEtape = useStore((s) => s.changerEtape)
   const modifier = useStore((s) => s.modifier)
+  const { motifs: listeMotifs, max_relances: maxRelances } = useRegles()
+  const v2 = useV2()
   const dejaRefusee = creator.etape === 'refusee'
+  // Motif actuel retiré des Réglages entre-temps : on le garde proposé.
+  const motifs =
+    dejaRefusee && creator.motif_arret && !listeMotifs.some((m) => m.cle === creator.motif_arret)
+      ? [...listeMotifs, { cle: creator.motif_arret, label: libelleMotif(creator.motif_arret, listeMotifs) }]
+      : listeMotifs
 
   const parDefaut: Motif | null = dejaRefusee
     ? creator.motif_arret
@@ -48,9 +55,9 @@ function RefusForm({ creator, onDone }: { creator: Creator; onDone: () => void }
         const t = e.target as HTMLElement
         if (t.tagName === 'INPUT' && (t as HTMLInputElement).type === 'text') return
         const n = Number(e.key)
-        if (n >= 1 && n <= MOTIFS.length) {
+        if (n >= 1 && n <= Math.min(9, motifs.length)) {
           e.preventDefault()
-          setMotif(MOTIFS[n - 1])
+          setMotif(motifs[n - 1].cle)
           setErreur(null)
         }
       }}
@@ -63,7 +70,7 @@ function RefusForm({ creator, onDone }: { creator: Creator; onDone: () => void }
           </h2>
           <p className="mt-0.5 text-sm text-zinc-500">
             {creator.nom || `@${creator.pseudo}`}
-            {creator.etape === 'contactee' && creator.nb_relances >= MAX_RELANCES && ' · 2 relances sans réponse'}
+            {creator.etape === 'contactee' && creator.nb_relances >= maxRelances && ` · ${v2 ? creator.nb_relances : maxRelances} relances sans réponse`}
           </p>
         </div>
         <Button variant="ghost" size="sm" onClick={onDone} aria-label="Fermer" className="-mt-1 -mr-2">
@@ -74,7 +81,7 @@ function RefusForm({ creator, onDone }: { creator: Creator; onDone: () => void }
       <fieldset>
         <legend className="mb-2 text-[13px] font-medium text-zinc-700">Motif d’arrêt</legend>
         <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-          {MOTIFS.map((m, i) => (
+          {motifs.map(({ cle: m, label }, i) => (
             <label
               key={m}
               className={clsx(
@@ -100,9 +107,9 @@ function RefusForm({ creator, onDone }: { creator: Creator; onDone: () => void }
                   motif === m ? 'bg-white/20' : 'bg-zinc-100 text-zinc-500',
                 )}
               >
-                {i + 1}
+                {i < 9 ? i + 1 : ''}
               </span>
-              {MOTIF_LABEL[m]}
+              {label}
             </label>
           ))}
         </div>

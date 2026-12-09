@@ -7,6 +7,21 @@
     <meta name="theme-color" content="#fafafa" />
     <meta name="description" content="Mini CRM de prospection : messages, relances, appels, signatures. Partagé en temps réel." />
     <title>CRM Prospection</title>
+    <script>
+      // v2 : thème posé avant le premier affichage (pas de flash blanc en mode sombre). Même logique que src/lib/preferences.ts.
+      ;(function () {
+        try {
+          var p = new URLSearchParams(location.search).get('v')
+          var v = p === '1' || p === '2' ? p : localStorage.getItem('crm-version')
+          if (v !== '2') return
+          var t = localStorage.getItem('crm-theme')
+          if (t === 'sombre' || (t !== 'clair' && matchMedia('(prefers-color-scheme: dark)').matches)) {
+            document.documentElement.classList.add('dark')
+            document.querySelector('meta[name="theme-color"]').setAttribute('content', '#0c0c0e')
+          }
+        } catch (e) {}
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

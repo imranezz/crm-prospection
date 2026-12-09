@@ -1,9 +1,10 @@
 import clsx from 'clsx'
 import { useMemo, useState, type ReactNode } from 'react'
 import { GraphiqueJours } from '../components/GraphiqueJours'
-import { Button, Card, CardHeader, PageHeader } from '../components/ui'
+import { Button, Card, CardHeader, EtatVide, IconReglages, PageHeader, useV2 } from '../components/ui'
 import { fmtDelta, fmtIlYa, fmtJourLong, fmtPct, fmtPoints, plural } from '../lib/format'
-import { addDays, dayKey, EVENT_LABEL, MOTIF_LABEL, relanceStatut } from '../lib/rules'
+import { libelleMotif } from '../lib/reglages'
+import { addDays, dayKey, EVENT_LABEL, relanceStatut } from '../lib/rules'
 import {
   OBJECTIFS,
   parJour,
@@ -16,8 +17,8 @@ import {
   type Taux,
   type Verdict,
 } from '../lib/stats'
-import type { EventType } from '../lib/types'
-import { useStore } from '../store'
+import type { EventType, Motif } from '../lib/types'
+import { useRegles, useStore } from '../store'
 
 const VIDE: Compteurs = { message_envoye: 0, relance: 0, reponse: 0, appel_prevu: 0, signee: 0, refusee: 0 }
 
@@ -43,6 +44,8 @@ export function Direction() {
   const creators = useStore((s) => s.creators)
   const events = useStore((s) => s.events)
   const ouvrirFiche = useStore((s) => s.ouvrirFiche)
+  const regles = useRegles()
+  const v2 = useV2()
   const today = dayKey()
 
   const d = useMemo(() => {
@@ -57,12 +60,12 @@ export function Direction() {
       enRetard: liste.filter((c) => relanceStatut(c, today) === 'retard').length,
       sem,
       motifs,
-      verdict: verdict(sem, motifs[0] ?? null),
+      verdict: verdict(sem, motifs[0] ?? null, regles),
       serie: serie14(jours, today),
       recents: evs.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8),
       total: liste.length,
     }
-  }, [creators, events, today])
+  }, [creators, events, today, regles])
 
   if (d.total === 0) return <BaseVide />
 
@@ -77,7 +80,21 @@ export function Direction() {
 
   return (
     <>
-      <PageHeader titre="Direction" sousTitre={`Récap du ${fmtJourLong()} · mis à jour en temps réel`} />
+      <PageHeader
+        titre="Direction"
+        sousTitre={`Récap du ${fmtJourLong()} · mis à jour en temps réel`}
+        action={
+          v2 && (
+            <a
+              href="#/reglages"
+              className="inline-flex h-9 items-center gap-2 rounded-lg bg-white px-3.5 text-sm font-medium text-zinc-800 shadow-xs ring-1 ring-zinc-200 transition-[transform,background-color,box-shadow] duration-150 ease-out hover:bg-zinc-50 hover:ring-zinc-300 active:scale-[0.97]"
+            >
+              <IconReglages />
+              Réglages
+            </a>
+          )
+        }
+      />
 
       {/* Récap du jour */}
       <h2 className="mb-2 text-[13px] font-medium text-zinc-500">Aujourd’hui</h2>
@@ -302,16 +319,24 @@ function SousTitre({ children }: { children: ReactNode }) {
   )
 }
 
-function Motifs({ motifs }: { motifs: { motif: keyof typeof MOTIF_LABEL; n: number }[] }) {
+function Motifs({ motifs }: { motifs: { motif: Motif; n: number }[] }) {
+  const { motifs: definitions } = useRegles()
+  const v2 = useV2()
   const total = motifs.reduce((s, m) => s + m.n, 0)
   const max = Math.max(1, ...motifs.map((m) => m.n))
+  if (total === 0 && v2)
+    return (
+      <EtatVide titre="Aucun refus pour l’instant" className="border-t border-zinc-100 py-8">
+        Les motifs apparaissent ici dès qu’une créatrice passe en refusée.
+      </EtatVide>
+    )
   if (total === 0) return <p className="border-t border-zinc-100 px-5 py-8 text-center text-sm text-zinc-500">Aucun refus pour l’instant.</p>
   return (
     <ul className="space-y-3 border-t border-zinc-100 px-5 py-4">
       {motifs.map((m) => (
         <li key={m.motif}>
           <div className="mb-1 flex items-baseline justify-between gap-3 text-sm">
-            <span className="text-zinc-700">{MOTIF_LABEL[m.motif]}</span>
+            <span className="text-zinc-700">{libelleMotif(m.motif, definitions)}</span>
             <span className="tabular-nums">
               <span className="font-semibold">{m.n}</span>
               <span className="ml-2 text-zinc-400">{Math.round((m.n / total) * 100)} %</span>

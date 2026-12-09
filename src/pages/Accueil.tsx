@@ -1,4 +1,8 @@
+import clsx from 'clsx'
 import { useMemo, type ReactNode } from 'react'
+import { BadgeNouveautes } from '../components/Aides'
+import { IconLune, IconSoleil, useV2 } from '../components/ui'
+import { themeSombre, type Version } from '../lib/preferences'
 import { dayKey } from '../lib/rules'
 import { memoriserEspace, type Espace } from '../router'
 import { useStore } from '../store'
@@ -43,7 +47,8 @@ export function Accueil() {
   }, [creators, events])
 
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center px-4 py-12">
+    <main className="relative flex min-h-dvh flex-col items-center justify-center px-4 py-12">
+      <BoutonTheme />
       <div className="w-full max-w-xl">
         <div className="mb-10 text-center">
           <img src="/favicon.svg" alt="" className="mx-auto mb-5 size-11" />
@@ -51,6 +56,7 @@ export function Accueil() {
           <p className="mx-auto mt-3 max-w-[46ch] text-[15px] leading-relaxed text-zinc-500">
             Suivi des créatrices contactées : messages, relances, appels et signatures. Sans compte, partagé en temps réel.
           </p>
+          <SelecteurVersion />
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2">
@@ -83,5 +89,70 @@ export function Accueil() {
         </p>
       </div>
     </main>
+  )
+}
+
+const VERSIONS: { v: Version; label: string; detail: string }[] = [
+  { v: '1', label: 'v1', detail: 'L’app d’origine' },
+  { v: '2', label: 'v2', detail: 'IA, réglages, ⌘K, mode sombre' },
+]
+
+/** v1 / v2 : mémorisé dans le navigateur et reflété dans l'URL (?v=1 / ?v=2) pour la partager. */
+function SelecteurVersion() {
+  const version = useStore((s) => s.version)
+  const choisirVersion = useStore((s) => s.choisirVersion)
+  return (
+    <div className="mt-6 flex flex-col items-center gap-2.5">
+      <fieldset className="inline-flex rounded-[10px] bg-zinc-200/60 p-0.5">
+        <legend className="sr-only">Version de l’application</legend>
+        {VERSIONS.map((o) => (
+          <label
+            key={o.v}
+            title={o.detail}
+            className={clsx(
+              'flex h-8 min-w-16 items-center justify-center rounded-lg px-3.5 text-sm font-medium',
+              'transition-[background-color,color,box-shadow] duration-150 ease-out has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-zinc-900',
+              version === o.v ? 'bg-white text-zinc-900 shadow-xs' : 'text-zinc-500 hover:text-zinc-900',
+            )}
+          >
+            <input
+              type="radio"
+              name="version"
+              value={o.v}
+              checked={version === o.v}
+              onChange={() => choisirVersion(o.v)}
+              className="sr-only"
+            />
+            {o.label}
+          </label>
+        ))}
+      </fieldset>
+      <div className="flex h-7 items-center gap-2 text-[13px] text-zinc-500">
+        {version === '2' ? (
+          <BadgeNouveautes />
+        ) : (
+          <span>Version d’origine · la v2 ajoute l’IA, les réglages et plus</span>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function BoutonTheme() {
+  const v2 = useV2()
+  const theme = useStore((s) => s.theme)
+  const choisirTheme = useStore((s) => s.choisirTheme)
+  if (!v2) return null
+  const sombre = themeSombre(theme)
+  return (
+    <button
+      type="button"
+      onClick={() => choisirTheme(sombre ? 'clair' : 'sombre')}
+      aria-label={sombre ? 'Passer en mode clair' : 'Passer en mode sombre'}
+      title={sombre ? 'Mode clair' : 'Mode sombre'}
+      className="absolute top-4 right-4 inline-flex size-9 items-center justify-center rounded-lg text-zinc-500 transition-[background-color,color,transform] duration-150 ease-out hover:bg-zinc-200/60 hover:text-zinc-900 active:scale-[0.96]"
+    >
+      {sombre ? <IconSoleil /> : <IconLune />}
+    </button>
   )
 }

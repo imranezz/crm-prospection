@@ -16,7 +16,7 @@ export function Modal({
   open: boolean
   onClose: () => void
   label: string
-  variant?: 'modal' | 'sheet'
+  variant?: 'modal' | 'sheet' | 'palette'
   className?: string
   children: ReactNode
 }) {
@@ -51,6 +51,8 @@ export function Modal({
           'm-auto w-[min(480px,calc(100vw-1.5rem))] rounded-2xl shadow-2xl ring-1 ring-zinc-900/10',
         variant === 'sheet' &&
           'my-0 mr-0 ml-auto h-dvh max-h-dvh w-[min(560px,100vw)] max-w-none shadow-2xl ring-1 ring-zinc-900/10',
+        variant === 'palette' &&
+          'mx-auto mb-auto w-[min(580px,calc(100vw-1.5rem))] overflow-hidden rounded-2xl shadow-2xl ring-1 ring-zinc-900/10',
         className,
       )}
     >

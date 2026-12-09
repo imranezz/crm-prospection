@@ -1,4 +1,5 @@
-import { addDays, dayKey, MOTIF_LABEL, OBJECTIF_JOUR } from './rules'
+import { libelleMotif, REGLES_V1, type Reglages } from './reglages'
+import { addDays, dayKey } from './rules'
 import type { Creator, CrmEvent, EventType, Motif } from './types'
 
 export type Compteurs = Record<EventType, number>
@@ -107,7 +108,12 @@ export interface Verdict {
 
 const pct = (r: number) => `${Math.round(r * 100)} %`
 
-export function verdict(s: Semaine, motifTop: { motif: Motif; n: number } | null): Verdict {
+/** `regles` : objectif du jour et libellés des motifs (Réglages en v2, valeurs d'origine en v1). */
+export function verdict(
+  s: Semaine,
+  motifTop: { motif: Motif; n: number } | null,
+  regles: Pick<Reglages, 'objectif_jour' | 'motifs'> = REGLES_V1,
+): Verdict {
   const { cur, tauxCur, tauxPrev } = s
   if (cur.message_envoye === 0) {
     return {
@@ -139,9 +145,9 @@ export function verdict(s: Semaine, motifTop: { motif: Motif; n: number } | null
   }
   const moyenne = cur.message_envoye / 7
   points.push(
-    `Rythme : ${moyenne.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} messages/jour en moyenne (objectif ${OBJECTIF_JOUR}).`,
+    `Rythme : ${moyenne.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} messages/jour en moyenne (objectif ${regles.objectif_jour}).`,
   )
-  if (motifTop) points.push(`Motif d’arrêt n°1 : ${MOTIF_LABEL[motifTop.motif].toLowerCase()} (${motifTop.n}).`)
+  if (motifTop) points.push(`Motif d’arrêt n°1 : ${libelleMotif(motifTop.motif, regles.motifs).toLowerCase()} (${motifTop.n}).`)
   if (cur.message_envoye < 20) {
     points.push(`Échantillon réduit (${cur.message_envoye} messages) : tendance à confirmer la semaine prochaine.`)
   }

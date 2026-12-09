@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 
-export type Route = 'accueil' | 'aujourdhui' | 'pipeline' | 'direction'
+export type Route = 'accueil' | 'aujourdhui' | 'pipeline' | 'direction' | 'reglages'
 export type Espace = 'prospection' | 'direction'
 
-const ROUTES: Route[] = ['aujourdhui', 'pipeline', 'direction']
+const ROUTES: Route[] = ['aujourdhui', 'pipeline', 'direction', 'reglages']
 const CLE_ESPACE = 'crm-espace'
 
 function lire(): Route {
@@ -26,7 +26,7 @@ export function useRoute(): Route {
 
 export function lireEspace(route: Route): Espace {
   if (route === 'aujourdhui') return 'prospection'
-  if (route === 'direction') return 'direction'
+  if (route === 'direction' || route === 'reglages') return 'direction'
   return (localStorage.getItem(CLE_ESPACE) as Espace | null) ?? 'prospection'
 }
 

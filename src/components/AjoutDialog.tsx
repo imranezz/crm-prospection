@@ -2,20 +2,11 @@ import clsx from 'clsx'
 import { useMemo, useRef, useState, type ClipboardEvent, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { fmtEntier, fmtIlYa } from '../lib/format'
-import {
-  dayKey,
-  ETAPE_LABEL,
-  lienParDefaut,
-  nettoyerPseudo,
-  OBJECTIF_JOUR,
-  parseAbonnes,
-  parseProfil,
-  PLATEFORMES,
-} from '../lib/rules'
+import { dayKey, ETAPE_LABEL, lienParDefaut, nettoyerPseudo, parseAbonnes, parseProfil } from '../lib/rules'
 import type { Plateforme } from '../lib/types'
-import { useStore } from '../store'
+import { regles, useRegles, useStore } from '../store'
 import { Modal } from './Modal'
-import { Button, IconClose, Kbd, PlateformeIcon } from './ui'
+import { Button, IconClose, Kbd, PlateformeIcon, useV2 } from './ui'
 
 const CLE_PLATEFORME = 'crm-derniere-plateforme'
 
@@ -36,12 +27,16 @@ function AjoutForm({ onClose }: { onClose: () => void }) {
   const ajouter = useStore((s) => s.ajouter)
   const ouvrirFiche = useStore((s) => s.ouvrirFiche)
   const creators = useStore((s) => s.creators)
+  const { plateformes } = useRegles()
+  const v2 = useV2()
 
   const [nom, setNom] = useState('')
   const [pseudo, setPseudo] = useState('')
-  const [plateforme, setPlateforme] = useState<Plateforme>(
+  const [choix, setPlateforme] = useState<Plateforme>(
     () => (localStorage.getItem(CLE_PLATEFORME) as Plateforme | null) ?? 'Instagram',
   )
+  // Plateforme mémorisée retirée des Réglages : on prend la première de la liste.
+  const plateforme = plateformes.includes(choix) ? choix : plateformes[0]
   const [lien, setLien] = useState('')
   const [abonnes, setAbonnes] = useState('')
   const [erreur, setErreur] = useState<string | null>(null)
@@ -109,11 +104,13 @@ function AjoutForm({ onClose }: { onClose: () => void }) {
       const libelle = saisie.nom.trim() || `@${saisie.pseudo}`
       setSession((s) => [libelle, ...s])
       const today = dayKey()
-      const envoyes = Object.values(useStore.getState().events).filter(
+      const etat = useStore.getState()
+      const envoyes = Object.values(etat.events).filter(
         (ev) => ev.type === 'message_envoye' && dayKey(ev.date) === today,
       ).length
+      const { objectif_jour: objectif, delai_relance_jours: delai } = regles(etat)
       toast.success(`${libelle} ajoutée`, {
-        description: `Message compté : ${envoyes} / ${OBJECTIF_JOUR} aujourd’hui · relance dans 2 jours`,
+        description: `Message compté : ${envoyes} / ${objectif} aujourd’hui · relance dans ${delai} jour${delai > 1 ? 's' : ''}`,
       })
     } else if (res.doublon) {
       toast.error('Déjà dans le CRM', { description: `@${res.doublon.pseudo} sur ${res.doublon.plateforme}` })
@@ -202,8 +199,13 @@ function AjoutForm({ onClose }: { onClose: () => void }) {
 
         <fieldset className="sm:col-span-2">
           <legend className="mb-1.5 text-[13px] font-medium text-zinc-700">Plateforme</legend>
-          <div className="grid grid-cols-4 gap-1 rounded-[10px] bg-zinc-100 p-1">
-            {PLATEFORMES.map((p) => (
+          <div
+            className={clsx(
+              'grid gap-1 rounded-[10px] bg-zinc-100 p-1',
+              plateformes.length === 4 ? 'grid-cols-4' : plateformes.length < 4 ? ['grid-cols-1', 'grid-cols-2', 'grid-cols-3'][plateformes.length - 1] : 'grid-cols-3 sm:grid-cols-4',
+            )}
+          >
+            {plateformes.map((p) => (
               <label
                 key={p}
                 className={clsx(
@@ -221,7 +223,8 @@ function AjoutForm({ onClose }: { onClose: () => void }) {
                   className="sr-only"
                 />
                 <PlateformeIcon plateforme={p} className="size-3.5" />
-                <span className="hidden min-[380px]:inline">{p}</span>
+                {/* v2 : libellé tronqué si une plateforme ajoutée dans les Réglages a un nom long */}
+                <span className={v2 ? 'hidden min-w-0 truncate min-[380px]:block' : 'hidden min-[380px]:inline'}>{p}</span>
               </label>
             ))}
           </div>
@@ -233,7 +236,13 @@ function AjoutForm({ onClose }: { onClose: () => void }) {
             value={lien}
             onChange={(e) => setLien(e.target.value)}
             onPaste={onPaste}
-            placeholder={pseudoPropre ? lienParDefaut(plateforme, pseudoPropre).replace('https://', '') : 'Auto depuis le pseudo'}
+            placeholder={
+              pseudoPropre && lienParDefaut(plateforme, pseudoPropre)
+                ? lienParDefaut(plateforme, pseudoPropre).replace('https://', '')
+                : lienParDefaut(plateforme, 'x')
+                  ? 'Auto depuis le pseudo'
+                  : 'https://…'
+            }
             autoComplete="off"
             inputMode="url"
             spellCheck={false}

@@ -1,17 +1,18 @@
 import clsx from 'clsx'
 import { useMemo, type ReactNode } from 'react'
 import { CreatriceCell, LienProfil } from '../components/Creatrice'
-import { Button, Card, CardHeader, EtapeBadge, IconPlus, Kbd, PageHeader } from '../components/ui'
+import { Button, Card, CardHeader, EtapeBadge, EtatVide, IconCoche, IconPlus, Kbd, PageHeader, useV2 } from '../components/ui'
 import { fmtHeure, fmtIlYa, fmtJourLong, plural } from '../lib/format'
-import { dayKey, joursDeRetard, MAX_RELANCES, OBJECTIF_JOUR, proposerRefus, relanceStatut } from '../lib/rules'
+import { dayKey, joursDeRetard, proposerRefus, relanceStatut } from '../lib/rules'
 import type { Creator } from '../lib/types'
-import { useStore } from '../store'
+import { useRegles, useStore } from '../store'
 
 export function Aujourdhui() {
   const creators = useStore((s) => s.creators)
   const events = useStore((s) => s.events)
   const flash = useStore((s) => s.flash)
   const ouvrirAjout = useStore((s) => s.ouvrirAjout)
+  const { delai_relance_jours: delai } = useRegles()
   const today = dayKey()
 
   const d = useMemo(() => {
@@ -61,12 +62,14 @@ export function Aujourdhui() {
                   dont {plural(d.enRetard, 'relance')} en retard
                 </span>
               ) : (
-                'Contactées sans réponse depuis 2 jours'
+                `Contactées sans réponse depuis ${plural(delai, 'jour')}`
               )
             }
           />
           {d.aRelancer.length === 0 ? (
-            <Vide>Rien à relancer aujourd’hui. Les créatrices contactées sans réponse depuis 2 jours apparaîtront ici.</Vide>
+            <Vide titre="Aucune relance à faire" icone={<IconCoche />}>
+              Rien à relancer aujourd’hui. Les créatrices contactées sans réponse depuis {plural(delai, 'jour')} apparaîtront ici.
+            </Vide>
           ) : (
             <ul className="divide-y divide-zinc-100 border-t border-zinc-100">
               {d.aRelancer.map((c) => (
@@ -80,7 +83,7 @@ export function Aujourdhui() {
           <Card>
             <CardHeader titre="Conversations en cours" compte={d.enCours.length} sousTitre="Réponses à transformer en appel, appels à conclure" />
             {d.enCours.length === 0 ? (
-              <Vide>Aucune conversation en cours.</Vide>
+              <Vide titre="Aucune conversation en cours">Les créatrices qui répondent apparaîtront ici.</Vide>
             ) : (
               <ul className="divide-y divide-zinc-100 border-t border-zinc-100">
                 {d.enCours.map((c) => (
@@ -93,7 +96,7 @@ export function Aujourdhui() {
           <Card>
             <CardHeader titre="Contactées aujourd’hui" compte={d.contactees.length} />
             {d.contactees.length === 0 ? (
-              <Vide>
+              <Vide titre="Aucun message aujourd’hui">
                 Aucun message envoyé pour l’instant. Appuie sur <kbd className="rounded bg-zinc-100 px-1.5 font-sans text-xs">N</kbd> pour
                 ajouter une créatrice.
               </Vide>
@@ -116,6 +119,7 @@ export function Aujourdhui() {
 }
 
 function Compteur({ compte, enRetard }: { compte: Record<string, number>; enRetard: number }) {
+  const { objectif_jour: OBJECTIF_JOUR } = useRegles()
   const n = compte.message_envoye
   const ratio = Math.min(1, n / OBJECTIF_JOUR)
   const atteint = n >= OBJECTIF_JOUR
@@ -173,8 +177,9 @@ function Compteur({ compte, enRetard }: { compte: Record<string, number>; enReta
 function LigneRelance({ c, today, flash }: { c: Creator; today: string; flash?: number }) {
   const relancer = useStore((s) => s.relancer)
   const changerEtape = useStore((s) => s.changerEtape)
+  const { max_relances: MAX_RELANCES } = useRegles()
   const retard = relanceStatut(c, today) === 'retard'
-  const proposer = proposerRefus(c, today)
+  const proposer = proposerRefus(c, today, MAX_RELANCES)
   const jours = joursDeRetard(c, today)
 
   return (
@@ -269,6 +274,14 @@ function LigneEnCours({ c, flash }: { c: Creator; flash?: number }) {
   )
 }
 
-function Vide({ children }: { children: ReactNode }) {
+/** v1 : une phrase ; v2 : état vide avec titre et pictogramme. */
+function Vide({ children, titre, icone }: { children: ReactNode; titre: string; icone?: ReactNode }) {
+  const v2 = useV2()
+  if (v2)
+    return (
+      <EtatVide titre={titre} icone={icone} className="border-t border-zinc-100 py-8">
+        {children}
+      </EtatVide>
+    )
   return <p className="border-t border-zinc-100 px-5 py-8 text-center text-sm text-zinc-500">{children}</p>
 }

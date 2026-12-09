@@ -2,6 +2,7 @@ import clsx from 'clsx'
 import { useState } from 'react'
 import { fmtJourAxe, fmtJourComplet } from '../lib/format'
 import type { Compteurs } from '../lib/stats'
+import { useV2 } from './ui'
 
 type Jour = Compteurs & { jour: string }
 
@@ -19,6 +20,8 @@ function graduation(max: number): { pas: number; haut: number } {
  */
 export function GraphiqueJours({ serie }: { serie: Jour[] }) {
   const [survol, setSurvol] = useState<number | null>(null)
+  // v2 : libellés de période au-dessus du tracé (en v1 ils pouvaient passer sous une barre haute).
+  const v2 = useV2()
   const max = Math.max(...serie.map((d) => Math.max(d.message_envoye, d.reponse)))
   const { pas, haut } = graduation(max)
   const ticks = Array.from({ length: haut / pas + 1 }, (_, i) => i * pas)
@@ -36,16 +39,29 @@ export function GraphiqueJours({ serie }: { serie: Jour[] }) {
       </div>
 
       <div className="flex gap-2">
-        {/* Axe Y */}
-        <div className="relative w-5 shrink-0 text-right text-[11px] text-zinc-400 tabular-nums" style={{ height: HAUTEUR }}>
-          {ticks.map((t) => (
-            <span key={t} className="absolute right-0 translate-y-1/2" style={{ bottom: h(t) }}>
-              {t}
-            </span>
-          ))}
+        {/* Axe Y (v2 : décalé de la hauteur des libellés de période) */}
+        <div className={clsx('shrink-0', v2 && 'pt-5')}>
+          <div className="relative w-5 text-right text-[11px] text-zinc-400 tabular-nums" style={{ height: HAUTEUR }}>
+            {ticks.map((t) => (
+              <span key={t} className="absolute right-0 translate-y-1/2" style={{ bottom: h(t) }}>
+                {t}
+              </span>
+            ))}
+          </div>
         </div>
 
         <div className="relative flex-1">
+          {/* v2 : libellés des deux périodes au-dessus du tracé, jamais cachés par une barre haute */}
+          {v2 && (
+            <div className="relative h-5">
+              <span className="absolute top-0 left-[calc(50%-6px)] -translate-x-full text-[11px] whitespace-nowrap text-zinc-400">
+                7 jours précédents
+              </span>
+              <span className="absolute top-0 left-[calc(50%+6px)] text-[11px] font-medium whitespace-nowrap text-zinc-600">
+                7 derniers jours
+              </span>
+            </div>
+          )}
           {/* Grille */}
           <div className="relative" style={{ height: HAUTEUR }}>
             {ticks.map((t) => (
@@ -56,13 +72,17 @@ export function GraphiqueJours({ serie }: { serie: Jour[] }) {
               />
             ))}
             {/* Séparation des deux semaines */}
-            <div className="absolute top-0 bottom-0 left-1/2 w-px bg-zinc-200" />
-            <span className="absolute -top-0.5 left-[calc(50%-6px)] -translate-x-full text-[11px] text-zinc-400">
-              7 jours précédents
-            </span>
-            <span className="absolute -top-0.5 left-[calc(50%+6px)] text-[11px] font-medium text-zinc-600">
-              7 derniers jours
-            </span>
+            <div className={clsx('absolute bottom-0 left-1/2 w-px bg-zinc-200', v2 ? '-top-5' : 'top-0')} />
+            {!v2 && (
+              <>
+                <span className="absolute -top-0.5 left-[calc(50%-6px)] -translate-x-full text-[11px] text-zinc-400">
+                  7 jours précédents
+                </span>
+                <span className="absolute -top-0.5 left-[calc(50%+6px)] text-[11px] font-medium text-zinc-600">
+                  7 derniers jours
+                </span>
+              </>
+            )}
 
             {/* Colonnes */}
             <div className="absolute inset-0 flex">

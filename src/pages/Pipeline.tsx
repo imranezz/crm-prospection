@@ -1,12 +1,25 @@
 import clsx from 'clsx'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { toast } from 'sonner'
 import { CreatriceCell, LienProfil } from '../components/Creatrice'
 import { EtapeControl, EtapeSelect } from '../components/EtapeControl'
-import { Button, ETAPE_STYLE, IconPlus, IconRecherche, Kbd, PageHeader } from '../components/ui'
+import {
+  Button,
+  ETAPE_STYLE,
+  EtatVide,
+  IconPlus,
+  IconRecherche,
+  IconTelecharger,
+  Kbd,
+  PageHeader,
+  useV2,
+} from '../components/ui'
+import { EVENEMENT_EXPORT, telechargerCsv } from '../lib/csv'
 import { fmtAbonnes, fmtIlYa, fmtJourRelance, plural } from '../lib/format'
-import { dayKey, ETAPE_LABEL, ETAPES, joursDeRetard, MAX_RELANCES, MOTIF_LABEL, PLATEFORMES, relanceStatut } from '../lib/rules'
+import { libelleMotif } from '../lib/reglages'
+import { dayKey, ETAPE_LABEL, ETAPES, joursDeRetard, relanceStatut } from '../lib/rules'
 import type { Creator, Etape, Plateforme } from '../lib/types'
-import { useStore } from '../store'
+import { useRegles, useStore } from '../store'
 
 type Filtre = Etape | 'toutes' | 'a_relancer'
 
@@ -21,6 +34,8 @@ export function Pipeline() {
   const flash = useStore((s) => s.flash)
   const ouvrirAjout = useStore((s) => s.ouvrirAjout)
   const ouvrirFiche = useStore((s) => s.ouvrirFiche)
+  const { plateformes, motifs } = useRegles()
+  const v2 = useV2()
 
   const [q, setQ] = useState('')
   const [filtre, setFiltre] = useState<Filtre>('toutes')
@@ -80,6 +95,35 @@ export function Pipeline() {
 
   const filtresActifs = q || filtre !== 'toutes' || plateforme !== 'toutes'
 
+  // Filtre plateforme : la liste des Réglages + celles encore portées par des créatrices.
+  const optionsPlateforme = useMemo(() => {
+    const enBase = new Set(Object.values(creators).map((c) => c.plateforme))
+    return [...plateformes, ...[...enBase].filter((p) => !plateformes.includes(p)).sort()]
+  }, [creators, plateformes])
+
+  const exporter = () => {
+    if (!liste.length) {
+      toast('Rien à exporter', { description: 'Aucune créatrice ne correspond aux filtres.' })
+      return
+    }
+    const suffixe = [filtre !== 'toutes' ? filtre : '', plateforme !== 'toutes' ? plateforme.toLowerCase() : '', q ? 'recherche' : '']
+      .filter(Boolean)
+      .join('-')
+    telechargerCsv(liste, motifs, suffixe)
+    toast.success(plural(liste.length, 'créatrice exportée', 'créatrices exportées'), {
+      description: filtresActifs ? 'Export de la vue filtrée (CSV pour Excel).' : 'Tout le pipeline (CSV pour Excel).',
+    })
+  }
+  const exporterRef = useRef(exporter)
+  exporterRef.current = exporter
+
+  // La palette de commandes (⌘K) peut demander l'export de la vue affichée.
+  useEffect(() => {
+    const on = () => exporterRef.current()
+    window.addEventListener(EVENEMENT_EXPORT, on)
+    return () => window.removeEventListener(EVENEMENT_EXPORT, on)
+  }, [])
+
   return (
     <>
       <PageHeader
@@ -117,12 +161,19 @@ export function Pipeline() {
           className="h-10 rounded-xl border-0 bg-white pr-9 pl-3 text-base shadow-xs ring-1 ring-zinc-200 sm:text-sm"
         >
           <option value="toutes">Toutes plateformes</option>
-          {PLATEFORMES.map((p) => (
+          {(v2 ? optionsPlateforme : plateformes).map((p) => (
             <option key={p} value={p}>
               {p}
             </option>
           ))}
         </select>
+        {v2 && (
+          <Button size="lg" onClick={exporter} title="Exporter les créatrices affichées (CSV pour Excel)" className="h-10">
+            <IconTelecharger />
+            <span className="hidden sm:inline">Exporter CSV</span>
+            <span className="sm:hidden">CSV</span>
+          </Button>
+        )}
       </div>
 
       <div className="no-scrollbar -mx-4 mb-4 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label="Filtrer par étape">
@@ -149,7 +200,35 @@ export function Pipeline() {
           <span className="text-right">Dernière action</span>
         </div>
 
-        {liste.length === 0 ? (
+        {liste.length === 0 && v2 ? (
+          <EtatVide
+            className="py-14"
+            icone={total === 0 ? <IconPlus /> : <IconRecherche />}
+            titre={total === 0 ? 'Aucune créatrice pour l’instant' : 'Aucun résultat'}
+            action={
+              filtresActifs ? (
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setQ('')
+                    setFiltre('toutes')
+                    setPlateforme('toutes')
+                  }}
+                >
+                  Effacer les filtres
+                </Button>
+              ) : (
+                <Button size="sm" variant="primary" onClick={() => ouvrirAjout(true)}>
+                  Ajouter la première
+                </Button>
+              )
+            }
+          >
+            {total === 0
+              ? 'Ajoute une créatrice dès que tu lui as envoyé un message : elle entre dans le pipeline.'
+              : `Aucune créatrice ne correspond${q.trim() ? ` à « ${q.trim()} »` : ''} avec ces filtres.`}
+          </EtatVide>
+        ) : liste.length === 0 ? (
           <div className="px-5 py-14 text-center">
             <p className="text-sm text-zinc-500">
               {total === 0 ? 'Aucune créatrice pour l’instant.' : 'Aucune créatrice ne correspond à ces filtres.'}
@@ -214,11 +293,12 @@ export function Pipeline() {
 }
 
 function RelanceCell({ c, today }: { c: Creator; today: string }) {
+  const { max_relances: MAX_RELANCES, motifs } = useRegles()
   const s = relanceStatut(c, today)
   if (c.etape === 'refusee') {
     return (
       <span className="truncate text-rose-700" title={c.motif_detail ?? undefined}>
-        {c.motif_arret ? MOTIF_LABEL[c.motif_arret] : 'Refusée'}
+        {libelleMotif(c.motif_arret, motifs)}
       </span>
     )
   }

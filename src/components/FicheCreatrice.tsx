@@ -1,23 +1,15 @@
 import clsx from 'clsx'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { fmtAbonnes, fmtDateHeure, fmtEntier, fmtJourRelance, plural } from '../lib/format'
-import {
-  dayKey,
-  EVENT_LABEL,
-  joursDeRetard,
-  MAX_RELANCES,
-  MOTIF_LABEL,
-  MOTIFS,
-  nettoyerPseudo,
-  parseAbonnes,
-  PLATEFORMES,
-  relanceStatut,
-} from '../lib/rules'
+import { enregistrerNotesEnAttente } from '../lib/ia'
+import { avecValeur, libelleMotif } from '../lib/reglages'
+import { dayKey, EVENT_LABEL, joursDeRetard, nettoyerPseudo, parseAbonnes, relanceStatut } from '../lib/rules'
 import type { Creator, CrmEvent, EventType, Motif, Plateforme } from '../lib/types'
-import { eventsDe, useStore } from '../store'
+import { eventsDe, useRegles, useStore } from '../store'
 import { EtapeControl } from './EtapeControl'
+import { GenerateurMessage } from './GenerateurMessage'
 import { Modal } from './Modal'
-import { Button, EtapeBadge, IconClose, IconExterne, PlateformeIcon } from './ui'
+import { Button, EtapeBadge, IconClose, IconExterne, PlateformeIcon, useV2 } from './ui'
 
 export function FicheCreatrice() {
   const id = useStore((s) => s.ficheId)
@@ -44,6 +36,8 @@ function Fiche({ creator: c, onClose }: { creator: Creator; onClose: () => void 
   const relancer = useStore((s) => s.relancer)
   const demanderRefus = useStore((s) => s.demanderRefus)
   const supprimer = useStore((s) => s.supprimer)
+  const { max_relances: maxRelances } = useRegles()
+  const v2 = useV2()
   const historique = useMemo(() => eventsDe(events, c.id), [events, c.id])
   const statut = relanceStatut(c)
   const today = dayKey()
@@ -107,11 +101,11 @@ function Fiche({ creator: c, onClose }: { creator: Creator; onClose: () => void 
                   : 'Pas de relance programmée'}
               </p>
               <p className="mt-0.5 text-zinc-500">
-                {plural(c.nb_relances, 'relance')} sur {MAX_RELANCES} · sans réponse
+                {plural(c.nb_relances, 'relance')} sur {maxRelances} · sans réponse
               </p>
             </div>
             <div className="flex gap-2">
-              {c.nb_relances >= MAX_RELANCES && (
+              {c.nb_relances >= maxRelances && (
                 <Button size="sm" variant="danger" onClick={() => demanderRefus(c.id)}>
                   Passer en refusée
                 </Button>
@@ -125,6 +119,9 @@ function Fiche({ creator: c, onClose }: { creator: Creator; onClose: () => void 
 
         {/* Motif d'arrêt */}
         {c.etape === 'refusee' && <MotifSection c={c} />}
+
+        {/* Message IA (v2) */}
+        {v2 && <GenerateurMessage c={c} />}
 
         {/* Notes */}
         <NotesSection c={c} />
@@ -177,6 +174,12 @@ function Historique({ events }: { events: CrmEvent[] }) {
 
 function MotifSection({ c }: { c: Creator }) {
   const modifier = useStore((s) => s.modifier)
+  const { motifs } = useRegles()
+  const v2 = useV2()
+  const options = avecValeur(
+    motifs.map((m) => m.cle),
+    c.motif_arret ?? 'autre',
+  )
   const [detail, setDetail] = useState(c.motif_detail ?? '')
   useEffect(() => setDetail(c.motif_detail ?? ''), [c.motif_detail])
   return (
@@ -189,9 +192,9 @@ function MotifSection({ c }: { c: Creator }) {
           className="h-9 rounded-lg border-0 bg-white px-3 text-base ring-1 ring-rose-200 sm:w-56 sm:text-sm"
           aria-label="Motif d’arrêt"
         >
-          {MOTIFS.map((m) => (
+          {options.map((m) => (
             <option key={m} value={m}>
-              {MOTIF_LABEL[m]}
+              {libelleMotif(m, motifs)}
             </option>
           ))}
         </select>
@@ -203,7 +206,11 @@ function MotifSection({ c }: { c: Creator }) {
           }}
           onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
           placeholder="Précision (facultatif)"
-          className="h-9 flex-1 rounded-lg border-0 bg-white px-3 text-base ring-1 ring-rose-200 placeholder:text-zinc-400 sm:text-sm"
+          // v2 : sur mobile (colonne), flex-1 écrasait la hauteur du champ ; v1 inchangée.
+          className={clsx(
+            'h-9 rounded-lg border-0 bg-white px-3 text-base ring-1 ring-rose-200 placeholder:text-zinc-400 sm:text-sm',
+            v2 ? 'sm:flex-1' : 'flex-1',
+          )}
           aria-label="Précision du motif"
         />
       </div>
@@ -237,6 +244,14 @@ function NotesSection({ c }: { c: Creator }) {
 
   useEffect(() => () => void (timer.current && clearTimeout(timer.current)), [])
 
+  // Le générateur IA vide la sauvegarde en attente avant de lire la fiche côté serveur.
+  const texteRef = useRef(texte)
+  texteRef.current = texte
+  useEffect(() => {
+    enregistrerNotesEnAttente(c.id, () => enregistrer(texteRef.current))
+    return () => enregistrerNotesEnAttente(c.id, null)
+  })
+
   return (
     <section>
       <div className="mb-2 flex items-baseline justify-between">
@@ -269,6 +284,7 @@ function NotesSection({ c }: { c: Creator }) {
 
 function InfosSection({ c }: { c: Creator }) {
   const modifier = useStore((s) => s.modifier)
+  const { plateformes } = useRegles()
   const [nom, setNom] = useState(c.nom)
   const [pseudo, setPseudo] = useState(c.pseudo)
   const [lien, setLien] = useState(c.lien ?? '')
@@ -320,7 +336,7 @@ function InfosSection({ c }: { c: Creator }) {
             value={c.plateforme}
             onChange={(e) => void modifier(c.id, { plateforme: e.target.value as Plateforme })}
           >
-            {PLATEFORMES.map((p) => (
+            {avecValeur(plateformes, c.plateforme).map((p) => (
               <option key={p}>{p}</option>
             ))}
           </select>

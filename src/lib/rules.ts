@@ -1,4 +1,7 @@
-import type { Creator, CrmEvent, Etape, EventType, Motif, Plateforme } from './types'
+import { ETAPE_LABEL } from './partage'
+import type { Creator, CrmEvent, Etape, EventType, MotifConnu, Plateforme, PlateformeConnue } from './types'
+
+export { ETAPE_LABEL }
 
 export const OBJECTIF_JOUR = 30
 /** Contactée sans réponse depuis N jours → à relancer */
@@ -6,19 +9,11 @@ export const DELAI_RELANCE_JOURS = 2
 /** Après N relances sans réponse → proposer « refusée, pas de réponse » */
 export const MAX_RELANCES = 2
 
-export const PLATEFORMES: Plateforme[] = ['Instagram', 'TikTok', 'Twitter', 'Reddit']
+export const PLATEFORMES: PlateformeConnue[] = ['Instagram', 'TikTok', 'Twitter', 'Reddit']
 
 export const ETAPES: Etape[] = ['contactee', 'a_repondu', 'appel_prevu', 'signee', 'refusee']
 
-export const ETAPE_LABEL: Record<Etape, string> = {
-  contactee: 'Contactée',
-  a_repondu: 'A répondu',
-  appel_prevu: 'Appel prévu',
-  signee: 'Signée',
-  refusee: 'Refusée',
-}
-
-export const MOTIFS: Motif[] = [
+export const MOTIFS: MotifConnu[] = [
   'pas_de_reponse',
   'deja_en_agence',
   'commission_trop_elevee',
@@ -27,7 +22,7 @@ export const MOTIFS: Motif[] = [
   'autre',
 ]
 
-export const MOTIF_LABEL: Record<Motif, string> = {
+export const MOTIF_LABEL: Record<MotifConnu, string> = {
   pas_de_reponse: 'Pas de réponse',
   deja_en_agence: 'Déjà en agence',
   commission_trop_elevee: 'Commission trop élevée',
@@ -91,10 +86,10 @@ export function joursDeRetard(c: Creator, today = dayKey()): number {
   return c.prochaine_relance ? Math.max(0, diffDays(today, c.prochaine_relance)) : 0
 }
 
-/** 2 relances faites, toujours sans réponse et de nouveau à échéance → proposer refusée. */
-export function proposerRefus(c: Creator, today = dayKey()): boolean {
+/** N relances faites (2 par défaut), toujours sans réponse et de nouveau à échéance → proposer refusée. */
+export function proposerRefus(c: Creator, today = dayKey(), maxRelances = MAX_RELANCES): boolean {
   const s = relanceStatut(c, today)
-  return c.nb_relances >= MAX_RELANCES && (s === 'retard' || s === 'aujourdhui')
+  return c.nb_relances >= maxRelances && (s === 'retard' || s === 'aujourdhui')
 }
 
 /* --------------------------------------------- changement d'étape → events */
@@ -132,7 +127,7 @@ export function planChangementEtape(events: CrmEvent[], cible: Etape): PlanEtape
 
 /* ---------------------------------------------------------- saisie rapide */
 
-const URL_PATTERNS: { plateforme: Plateforme; re: RegExp }[] = [
+const URL_PATTERNS: { plateforme: PlateformeConnue; re: RegExp }[] = [
   { plateforme: 'Instagram', re: /instagram\.com\/([A-Za-z0-9._]+)/i },
   { plateforme: 'TikTok', re: /tiktok\.com\/@([A-Za-z0-9._-]+)/i },
   { plateforme: 'Twitter', re: /(?:twitter|x)\.com\/([A-Za-z0-9_]+)/i },
@@ -164,6 +159,9 @@ export function lienParDefaut(plateforme: Plateforme, pseudo: string): string {
       return `https://x.com/${pseudo}`
     case 'Reddit':
       return `https://www.reddit.com/user/${pseudo}`
+    default:
+      // Plateforme ajoutée dans les Réglages : pas de lien deviné.
+      return ''
   }
 }
 
