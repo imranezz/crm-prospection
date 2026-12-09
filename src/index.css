@@ -1,0 +1,119 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  /* Courbes fortes (Emil Kowalski) : réponse immédiate, jamais d'ease-in. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --animate-flash: flash 1.8s var(--ease-out);
+  --color-serie-1: #257de0;
+  --color-serie-2: #f47230;
+
+  @keyframes flash {
+    0%,
+    25% {
+      background-color: rgb(250 204 21 / 0.18);
+    }
+    100% {
+      background-color: transparent;
+    }
+  }
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    font-feature-settings: 'cv11', 'ss01', 'ss03';
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply bg-zinc-50 text-zinc-900 antialiased;
+    overscroll-behavior-y: none;
+  }
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
+  button,
+  [role='button'],
+  kbd {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-zinc-900);
+    outline-offset: 2px;
+  }
+}
+
+/* Modales natives <dialog> : entrée courte, sortie instantanée. */
+dialog.modal {
+  opacity: 1;
+  transform: scale(1);
+  transition:
+    opacity 180ms var(--ease-out),
+    transform 180ms var(--ease-out);
+}
+dialog.modal::backdrop {
+  background: rgb(24 24 27 / 0.32);
+  opacity: 1;
+  transition: opacity 180ms var(--ease-out);
+}
+@starting-style {
+  dialog.modal[open] {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  dialog.modal[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+/* Fiche créatrice : panneau qui glisse depuis la droite. */
+dialog.sheet {
+  transform: translateX(0);
+  transition: transform 320ms var(--ease-drawer);
+}
+dialog.sheet::backdrop {
+  background: rgb(24 24 27 / 0.24);
+  opacity: 1;
+  transition: opacity 320ms var(--ease-out);
+}
+@starting-style {
+  dialog.sheet[open] {
+    transform: translateX(100%);
+  }
+  dialog.sheet[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.modal,
+  dialog.sheet {
+    transform: none !important;
+    transition: opacity 150ms ease;
+  }
+  @starting-style {
+    dialog.sheet[open] {
+      opacity: 0;
+    }
+  }
+  .animate-flash {
+    animation: none;
+  }
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Pas de défilement de la page derrière une modale ouverte. */
+html:has(dialog[open]) {
+  overflow: hidden;
+}
